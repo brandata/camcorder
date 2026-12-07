@@ -7,10 +7,11 @@
   import NameDialog from './NameDialog.svelte'
   import Player, { clipItems } from './Player.svelte'
   import RangeDialog from './RangeDialog.svelte'
+  import Calendar from './Calendar.svelte'
 
   let { goHome }: { goHome: () => void } = $props()
 
-  type Tab = 'days' | 'groups' | 'joined'
+  type Tab = 'days' | 'calendar' | 'groups' | 'joined'
   let tab = $state<Tab>('days')
   let lib = $state<LibraryView | null>(null)
   let error = $state('')
@@ -110,11 +111,10 @@
     tab = 'days'
   }
 
-  function makeGroup() {
-    const ids = [...selected]
+  function makeGroup(ids = [...selected], name = suggestedName) {
     dialog = {
       title: 'Name this group',
-      value: suggestedName,
+      value: name,
       action: 'Create group',
       hint: 'For example “Banff trip 2009” or “Josie’s first birthday”.',
       submit: async (name) => {
@@ -172,6 +172,7 @@
     {#if lib && lib.clips.length}
       <div class="tabs">
         <button class:active={tab === 'days'} onclick={() => (tab = 'days')}>By day</button>
+        <button class:active={tab === 'calendar'} onclick={() => (tab = 'calendar')}>Calendar</button>
         <button class:active={tab === 'groups'} onclick={() => (tab = 'groups')}>Groups{lib.groups.length ? ` (${lib.groups.length})` : ''}</button>
         <button class:active={tab === 'joined'} onclick={() => (tab = 'joined')}>Joined{lib.exports.length ? ` (${lib.exports.length})` : ''}</button>
       </div>
@@ -225,6 +226,16 @@
         </div>
       </section>
     {/each}
+  {:else if lib && tab === 'calendar'}
+    <Calendar
+      {days}
+      groups={lib.groups}
+      busy={job.running}
+      onplay={(clips) => play(clips)}
+      ongroup={(ids, name) => makeGroup(ids, name)}
+      onjoin={(ids, name) => joinClips(ids, name)}
+      onadjust={(ids, name) => adjustRange(ids, name)}
+    />
   {:else if lib && tab === 'groups'}
     {#if lib.groups.length === 0}
       <div class="card empty">
@@ -285,7 +296,7 @@
     {#if editingGroup}
       <button class="primary" onclick={saveGroupClips}>Save group</button>
     {:else}
-      <button disabled={selected.size === 0} onclick={makeGroup}>Make a group</button>
+      <button disabled={selected.size === 0} onclick={() => makeGroup()}>Make a group</button>
       <button class="primary" disabled={selected.size === 0 || job.running} onclick={() => joinClips([...selected], suggestedName || 'My video')}>Join into one video</button>
     {/if}
   </div>
