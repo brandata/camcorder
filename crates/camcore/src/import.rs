@@ -2,7 +2,7 @@
 
 use crate::copy::{copy_verified, unique_path};
 use crate::formats::{self, SourceClip};
-use crate::library::{day_dir, time_name, Library, NewClip, ORIGINALS};
+use crate::library::{day_dir, time_name, Known, Library, NewClip, ORIGINALS};
 use crate::{Cancel, Error, Event, Reporter, Result};
 use chrono::{Duration, NaiveDateTime};
 use serde::Serialize;
@@ -25,6 +25,8 @@ pub struct CardSummary {
     pub last: Option<NaiveDateTime>,
     /// Clips whose time came from the file date, not the camera.
     pub uncertain_times: usize,
+    /// Clips on the card that were deleted from the library before; skipped.
+    pub previously_deleted: usize,
     #[serde(skip)]
     pub clips_to_import: Vec<SourceClip>,
 }
@@ -32,9 +34,12 @@ pub struct CardSummary {
 pub fn scan(lib: &Library, root: &Path, opts: &ImportOptions) -> Result<CardSummary> {
     let clips = formats::scan_all(root);
     let mut new = vec![];
+    let mut previously_deleted = 0;
     for c in &clips {
-        if !lib.has_fingerprint(&c.fingerprint())? {
-            new.push(c.clone());
+        match lib.fingerprint_state(&c.fingerprint())? {
+            Known::New => new.push(c.clone()),
+            Known::Deleted => previously_deleted += 1,
+            Known::InLibrary => {}
         }
     }
     let offset = Duration::minutes(opts.clock_offset_minutes);
@@ -45,6 +50,7 @@ pub fn scan(lib: &Library, root: &Path, opts: &ImportOptions) -> Result<CardSumm
         first: new.first().map(|c| c.recorded_at + offset),
         last: new.last().map(|c| c.recorded_at + offset),
         uncertain_times: new.iter().filter(|c| c.time_source == formats::TimeSource::File).count(),
+        previously_deleted,
         clips_to_import: new,
     })
 }

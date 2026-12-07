@@ -59,6 +59,9 @@ const MIGRATIONS: &[&str] = &[r#"
         clip_count  INTEGER NOT NULL,
         created_at  TEXT NOT NULL
     );
+"#, r#"
+    -- Deleted clips keep their row (without files) so future imports skip them.
+    ALTER TABLE clips ADD COLUMN deleted_at TEXT;
 "#];
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +77,7 @@ pub struct Clip {
     pub video: Option<String>,
     pub stamp: Option<String>,
     pub thumb: Option<String>,
+    pub sidecars: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,6 +96,13 @@ pub struct Export {
     pub path: String,
     pub clip_count: i64,
     pub created_at: NaiveDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Known {
+    New,
+    InLibrary,
+    Deleted,
 }
 
 pub struct NewClip<'a> {
@@ -149,12 +160,33 @@ impl Library {
             .join("/")
     }
 
-    pub fn has_fingerprint(&self, fp: &str) -> Result<bool> {
-        Ok(self
+    /// Whether a card clip is already known: in the library, or deleted from it.
+    pub fn fingerprint_state(&self, fp: &str) -> Result<Known> {
+        let deleted: Option<Option<String>> = self
             .conn
-            .query_row("SELECT 1 FROM clips WHERE fingerprint=?1", [fp], |_| Ok(()))
-            .optional()?
-            .is_some())
+            .query_row("SELECT deleted_at FROM clips WHERE fingerprint=?1", [fp], |r| r.get(0))
+            .optional()?;
+        Ok(match deleted {
+            None => Known::New,
+            Some(None) => Known::InLibrary,
+            Some(Some(_)) => Known::Deleted,
+        })
+    }
+
+    pub fn has_fingerprint(&self, fp: &str) -> Result<bool> {
+        Ok(self.fingerprint_state(fp)? != Known::New)
+    }
+
+    /// Forget a clip's files (already moved away) but remember it was deleted.
+    pub fn mark_deleted(&self, id: i64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE clips SET deleted_at=?2, video=NULL, thumb=NULL, stamp=NULL WHERE id=?1",
+            params![id, now()],
+        )?;
+        tx.execute("DELETE FROM group_clips WHERE clip_id=?1", [id])?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn insert_clip(&self, c: &NewClip) -> Result<i64> {
@@ -179,7 +211,7 @@ impl Library {
     }
 
     pub fn clips(&self) -> Result<Vec<Clip>> {
-        self.query_clips("SELECT * FROM clips ORDER BY recorded_at", [])
+        self.query_clips("SELECT * FROM clips WHERE deleted_at IS NULL ORDER BY recorded_at", [])
     }
 
     pub fn clips_by_ids(&self, ids: &[i64]) -> Result<Vec<Clip>> {
@@ -193,11 +225,11 @@ impl Library {
     pub fn clips_to_convert(&self, style_key: &str, restamp: bool) -> Result<Vec<Clip>> {
         if restamp {
             self.query_clips(
-                "SELECT * FROM clips WHERE video IS NULL OR stamp IS NOT ?1 ORDER BY recorded_at",
+                "SELECT * FROM clips WHERE deleted_at IS NULL AND (video IS NULL OR stamp IS NOT ?1) ORDER BY recorded_at",
                 [style_key],
             )
         } else {
-            self.query_clips("SELECT * FROM clips WHERE video IS NULL ORDER BY recorded_at", [])
+            self.query_clips("SELECT * FROM clips WHERE deleted_at IS NULL AND video IS NULL ORDER BY recorded_at", [])
         }
     }
 
@@ -317,6 +349,7 @@ fn clip_from_row(r: &Row) -> rusqlite::Result<Clip> {
         video: r.get("video")?,
         stamp: r.get("stamp")?,
         thumb: r.get("thumb")?,
+        sidecars: serde_json::from_str(&r.get::<_, String>("sidecars")?).unwrap_or_default(),
     })
 }
 
@@ -361,11 +394,16 @@ mod tests {
             })
             .unwrap();
         assert!(lib.has_fingerprint("fp").unwrap());
+        assert_eq!(lib.clips().unwrap()[0].recorded_at, t);
         let g = lib.create_group("Birthday", &[id]).unwrap();
         assert_eq!(lib.groups().unwrap()[0].clip_ids, vec![id]);
         lib.delete_group(g).unwrap();
         assert!(lib.groups().unwrap().is_empty());
-        assert_eq!(lib.clips().unwrap()[0].recorded_at, t);
+        let g = lib.create_group("Again", &[id]).unwrap();
+        lib.mark_deleted(id).unwrap();
+        assert!(lib.clips().unwrap().is_empty());
+        assert_eq!(lib.fingerprint_state("fp").unwrap(), Known::Deleted);
+        assert!(lib.groups().unwrap().iter().find(|x| x.id == g).unwrap().clip_ids.is_empty());
         // Re-opening must not re-run migrations.
         drop(lib);
         Library::open(dir.path()).unwrap();

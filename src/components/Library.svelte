@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ask } from '@tauri-apps/plugin-dialog'
+  import { ask, message } from '@tauri-apps/plugin-dialog'
   import { api, libraryUrl, type Clip, type Group, type LibraryView } from '../lib/api'
   import { dayKey, dayLabel, duration, longDuration, plural, shortDate, timeLabel } from '../lib/format'
   import { job } from '../lib/job.svelte'
@@ -161,6 +161,38 @@
     load()
   }
 
+  /** Ask, then move clips to the Trash. Returns true if anything was deleted. */
+  async function deleteClips(ids: number[], what: string): Promise<boolean> {
+    if (!ids.length) return false
+    if (job.running) {
+      await message('Wait for the current task to finish before deleting clips.', { title: 'Busy', kind: 'info' })
+      return false
+    }
+    const ok = await ask(
+      `Delete ${what}?\n\nThe original camera files and the stamped videos go to the Trash, so you can still get them back from there until it's emptied. Future imports will skip these clips. Joined videos you've already made are kept.`,
+      { title: 'Delete clips', kind: 'warning', okLabel: 'Move to Trash', cancelLabel: 'Cancel' },
+    )
+    if (!ok) return false
+    try {
+      const r = await api.deleteClips(ids)
+      if (r.failed.length)
+        await message(`${plural(r.failed.length, 'clip')} could not be moved to the Trash and were kept:\n\n${r.failed.join('\n')}`, {
+          title: 'Some clips were kept',
+          kind: 'warning',
+        })
+      return r.deleted > 0
+    } catch (e) {
+      await message(String(e), { title: 'Delete failed', kind: 'error' })
+      return false
+    } finally {
+      load()
+    }
+  }
+
+  async function deleteSelected() {
+    if (await deleteClips([...selected], plural(selected.size, 'clip'))) stopSelecting()
+  }
+
   const groupClips = (g: Group) => g.clipIds.map((id) => byId.get(id)).filter((c): c is Clip => !!c)
   const thumb = (c: Clip) => (lib && c.thumb ? libraryUrl(lib.root, c.thumb) : '')
 </script>
@@ -205,6 +237,7 @@
           {#if selecting}
             <button class="ghost" onclick={() => toggleDay(clips)}>{clips.every((c) => selected.has(c.id)) ? 'Unselect day' : 'Select day'}</button>
           {:else}
+            <button class="ghost danger" onclick={() => deleteClips(clips.map((c) => c.id), `all ${plural(clips.length, 'clip')} from ${dayLabel(key)}`)} disabled={job.running}>Delete day…</button>
             <button class="ghost" onclick={() => play(clips)}>▶ Play all</button>
             <button onclick={() => joinClips(clips.map((c) => c.id), shortDate(key))} disabled={job.running || clips.length < 2}>Join this day</button>
           {/if}
@@ -235,6 +268,7 @@
       ongroup={(ids, name) => makeGroup(ids, name)}
       onjoin={(ids, name) => joinClips(ids, name)}
       onadjust={(ids, name) => adjustRange(ids, name)}
+      ondelete={(ids, what) => deleteClips(ids, what)}
     />
   {:else if lib && tab === 'groups'}
     {#if lib.groups.length === 0}
@@ -296,6 +330,7 @@
     {#if editingGroup}
       <button class="primary" onclick={saveGroupClips}>Save group</button>
     {:else}
+      <button class="ghost danger" disabled={selected.size === 0 || job.running} onclick={deleteSelected}>Delete…</button>
       <button disabled={selected.size === 0} onclick={() => makeGroup()}>Make a group</button>
       <button class="primary" disabled={selected.size === 0 || job.running} onclick={() => joinClips([...selected], suggestedName || 'My video')}>Join into one video</button>
     {/if}
@@ -321,7 +356,12 @@
 {/if}
 
 {#if player}
-  <Player items={player.items} start={player.start} onclose={() => (player = null)} />
+  <Player
+    items={player.items}
+    start={player.start}
+    onclose={() => (player = null)}
+    ondelete={(id) => deleteClips([id], 'this clip')}
+  />
 {/if}
 
 <style>

@@ -11,6 +11,7 @@
     ongroup,
     onjoin,
     onadjust,
+    ondelete,
   }: {
     days: Day[]
     groups: Group[]
@@ -19,6 +20,7 @@
     ongroup: (ids: number[], name: string) => void
     onjoin: (ids: number[], name: string) => void
     onadjust: (ids: number[], name: string) => void
+    ondelete: (ids: number[], what: string) => Promise<boolean>
   } = $props()
 
   const byDay = $derived(new Map(days))
@@ -169,6 +171,12 @@
     </span>
     <div class="spacer"></div>
     <button class="ghost" onclick={() => (selected = new Set())}>Clear</button>
+    <button
+      class="ghost danger"
+      disabled={busy}
+      onclick={async () => {
+        if (await ondelete(ids, `${plural(ids.length, 'clip')} from ${plural(sel.length, 'day')}`)) selected = new Set()
+      }}>Delete…</button>
     <button class="ghost" onclick={() => onadjust(ids, name)}>Adjust clips…</button>
     <button onclick={() => ongroup(ids, name)}>Make a group</button>
     <button class="primary" disabled={busy} onclick={() => onjoin(ids, name)}>Join into one video</button>

@@ -25,6 +25,7 @@ export type Clip = {
   video: string | null
   stamp: string | null
   thumb: string | null
+  sidecars: string[]
 }
 
 export type Group = { id: number; name: string; clipIds: number[] }
@@ -39,6 +40,7 @@ export type CardSummary = {
   first: string | null
   last: string | null
   uncertainTimes: number
+  previouslyDeleted: number
 }
 
 export type JobEvent =
@@ -68,6 +70,7 @@ export const api = {
   renameGroup: (id: number, name: string) => invoke<void>('rename_group', { id, name }),
   setGroupClips: (id: number, clipIds: number[]) => invoke<void>('set_group_clips', { id, clipIds }),
   deleteGroup: (id: number) => invoke<void>('delete_group', { id }),
+  deleteClips: (clipIds: number[]) => invoke<{ deleted: number; failed: string[] }>('delete_clips', { clipIds }),
   previewStyle: (styleId: string) => invoke<string | null>('preview_style', { styleId }),
   reveal: (rel?: string) => invoke<void>('reveal', { rel: rel ?? null }),
 }

@@ -8,12 +8,14 @@
 //! * [`convert`]  — deinterlace + vintage date/time stamp → MP4
 //! * [`stamp`]    — stamp styles (data, not code: add a preset to add a look)
 //! * [`join`]     — join clips (a day or a named group) into one video
+//! * [`delete`]   — move clips to the system Trash; imports then skip them
 //! * [`backup`]   — mirror the library to another folder
 //! * [`library`]  — the self-contained library folder and its SQLite catalog
 
 pub mod backup;
 pub mod copy;
 pub mod convert;
+pub mod delete;
 pub mod detect;
 pub mod error;
 pub mod events;

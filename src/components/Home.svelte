@@ -140,7 +140,7 @@
           {#if summary.total === 0}
             <p>No camcorder clips here. Pick the camera’s drive or its <code>SD_VIDEO</code> folder.</p>
           {:else if summary.newClips === 0}
-            <p>All {plural(summary.total, 'clip')} on here are already in your library. Nothing to import.</p>
+            <p>All {plural(summary.total, 'clip')} on here are already in your library{summary.previouslyDeleted ? ' (or were deleted from it)' : ''}. Nothing to import.</p>
           {:else}
             <div class="facts">
               <div><span class="num">{summary.newClips}</span><span class="muted">new {summary.newClips === 1 ? 'clip' : 'clips'}</span></div>
@@ -149,6 +149,9 @@
             </div>
             {#if summary.total > summary.newClips}
               <p class="muted small">{summary.total - summary.newClips} other clips are already in your library and will be skipped.</p>
+            {/if}
+            {#if summary.previouslyDeleted}
+              <p class="muted small">{plural(summary.previouslyDeleted, 'clip')} you deleted from your library will be skipped.</p>
             {/if}
             {#if summary.uncertainTimes}
               <p class="warn small">{plural(summary.uncertainTimes, 'clip')} had no camera time saved; their file date will be used instead.</p>

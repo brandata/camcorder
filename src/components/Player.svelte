@@ -2,17 +2,34 @@
   import { libraryUrl, type Clip } from '../lib/api'
   import { dayLabel, timeLabel } from '../lib/format'
 
-  type Item = { src: string; title: string; subtitle?: string }
-  let { items, start = 0, onclose }: { items: Item[]; start?: number; onclose: () => void } = $props()
+  type Item = { src: string; title: string; subtitle?: string; id?: number }
+  let {
+    items,
+    start = 0,
+    onclose,
+    ondelete,
+  }: { items: Item[]; start?: number; onclose: () => void; ondelete?: (id: number) => Promise<boolean> } = $props()
+  let list = $state<Item[]>([])
+  $effect.pre(() => {
+    list = items
+  })
   let index = $state(0)
   $effect.pre(() => {
     index = start
   })
-  const item = $derived(items[index])
+  const item = $derived(list[Math.min(index, list.length - 1)])
+
+  async function remove() {
+    const id = item.id
+    if (id === undefined || !ondelete || !(await ondelete(id))) return
+    list = list.filter((i) => i.id !== id)
+    if (!list.length) onclose()
+    else index = Math.min(index, list.length - 1)
+  }
 
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
-    if (e.key === 'ArrowRight' && index < items.length - 1) index++
+    if (e.key === 'ArrowRight' && index < list.length - 1) index++
     if (e.key === 'ArrowLeft' && index > 0) index--
   }
 </script>
@@ -23,6 +40,7 @@
       .filter((c) => c.video)
       .map((c) => ({
         src: libraryUrl(root, c.video!),
+        id: c.id,
         title: timeLabel(c.recordedAt),
         subtitle: dayLabel(c.recordedAt.slice(0, 10)),
       }))
@@ -37,22 +55,25 @@
   <div class="player" onclick={(e) => e.stopPropagation()}>
     <div class="row top">
       <div>
-        <h3>{item.title}</h3>
-        {#if item.subtitle}<p class="muted small">{item.subtitle}</p>{/if}
+        <h3>{item?.title}</h3>
+        {#if item?.subtitle}<p class="muted small">{item.subtitle}</p>{/if}
       </div>
       <div class="spacer"></div>
-      {#if items.length > 1}<span class="muted small">{index + 1} of {items.length}</span>{/if}
+      {#if list.length > 1}<span class="muted small">{index + 1} of {list.length}</span>{/if}
+      {#if ondelete && item?.id !== undefined}
+        <button class="ghost danger" onclick={remove}>Delete this clip</button>
+      {/if}
       <button class="ghost" onclick={onclose} aria-label="Close">✕</button>
     </div>
-    {#key item.src}
+    {#if item}{#key item.src}
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video src={item.src} controls autoplay onended={() => index < items.length - 1 && index++}></video>
-    {/key}
-    {#if items.length > 1}
+      <video src={item.src} controls autoplay onended={() => index < list.length - 1 && index++}></video>
+    {/key}{/if}
+    {#if list.length > 1}
       <div class="row">
         <button disabled={index === 0} onclick={() => index--}>← Previous</button>
         <div class="spacer"></div>
-        <button disabled={index === items.length - 1} onclick={() => index++}>Next →</button>
+        <button disabled={index === list.length - 1} onclick={() => index++}>Next →</button>
       </div>
     {/if}
   </div>

@@ -3,7 +3,7 @@
 mod settings;
 
 use camcore::{
-    backup, convert, detect, import, join,
+    backup, convert, delete, detect, import, join,
     ffmpeg::Tools,
     library::{Clip, Export, Group, Library},
     stamp::{self, StampStyle},
@@ -272,6 +272,21 @@ fn delete_group(app: State<App>, id: i64) -> CmdResult<()> {
     app.library()?.delete_group(id).map_err(err)
 }
 
+// ---- delete --------------------------------------------------------------
+
+#[tauri::command]
+fn delete_clips(app: State<App>, clip_ids: Vec<i64>) -> CmdResult<delete::DeleteResult> {
+    // Holding the job slot stops a job starting (and touching these clips) mid-delete.
+    let slot = app.job.lock().unwrap();
+    if slot.is_some() {
+        return Err("Wait for the current task to finish before deleting clips.".into());
+    }
+    let lib = app.library()?;
+    let r = delete::delete_clips(&lib, &clip_ids).map_err(err);
+    drop(slot);
+    r
+}
+
 // ---- misc ----------------------------------------------------------------
 
 /// Render one frame of the newest clip in `style_id`; returns the JPEG path.
@@ -348,6 +363,7 @@ pub fn run() {
             rename_group,
             set_group_clips,
             delete_group,
+            delete_clips,
             preview_style,
             reveal,
         ])
