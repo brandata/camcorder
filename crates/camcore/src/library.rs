@@ -78,6 +78,9 @@ pub struct Clip {
     pub stamp: Option<String>,
     pub thumb: Option<String>,
     pub sidecars: Vec<String>,
+    /// BLAKE3 of the original, taken while importing.
+    #[serde(skip)]
+    pub hash: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -241,6 +244,12 @@ impl Library {
         Ok(())
     }
 
+    /// The stamped video is gone: forget it so "Add stamps" makes it again.
+    pub fn clear_video(&self, id: i64) -> Result<()> {
+        self.conn.execute("UPDATE clips SET video=NULL, thumb=NULL, stamp=NULL WHERE id=?1", [id])?;
+        Ok(())
+    }
+
     fn query_clips<P: rusqlite::Params>(&self, sql: &str, p: P) -> Result<Vec<Clip>> {
         let mut stmt = self.conn.prepare(sql)?;
         let rows = stmt.query_map(p, clip_from_row)?;
@@ -350,6 +359,7 @@ fn clip_from_row(r: &Row) -> rusqlite::Result<Clip> {
         stamp: r.get("stamp")?,
         thumb: r.get("thumb")?,
         sidecars: serde_json::from_str(&r.get::<_, String>("sidecars")?).unwrap_or_default(),
+        hash: r.get("hash")?,
     })
 }
 

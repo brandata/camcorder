@@ -9,10 +9,12 @@
 //! * [`stamp`]    — stamp styles (data, not code: add a preset to add a look)
 //! * [`join`]     — join clips (a day or a named group) into one video
 //! * [`delete`]   — move clips to the system Trash; imports then skip them
-//! * [`backup`]   — mirror the library to another folder
+//! * [`backup`]   — mirror the library to another folder; is the backup drive here?
+//! * [`check`]    — re-read every original against its import fingerprint; repair from backup
 //! * [`library`]  — the self-contained library folder and its SQLite catalog
 
 pub mod backup;
+pub mod check;
 pub mod copy;
 pub mod convert;
 pub mod delete;

@@ -3,7 +3,9 @@
   import { ask, open } from '@tauri-apps/plugin-dialog'
   import { api, fileUrl, type AppInfo, type Settings } from '../lib/api'
   import { job } from '../lib/job.svelte'
-  import { plural } from '../lib/format'
+  import { bytes, plural, shortDate } from '../lib/format'
+  import { health, ago } from '../lib/health.svelte'
+  import { updates } from '../lib/updates.svelte'
   import JobPanel from './JobPanel.svelte'
 
   let { info = $bindable() }: { info: AppInfo } = $props()
@@ -30,6 +32,16 @@
     clearTimeout(savedTimer)
     savedTimer = setTimeout(() => (saved = false), 1500)
     if ('stampStyle' in patch || 'libraryDir' in patch) countOther()
+    if ('backupDir' in patch || 'libraryDir' in patch) health.refresh()
+  }
+
+  const backup = $derived(health.data?.backup ?? null)
+  const lastCheck = $derived(health.data?.lastCheck ?? null)
+
+  async function checkNow() {
+    job.dismiss()
+    await job.run('Checking library', (ch) => api.startCheck(ch))
+    health.refresh()
   }
 
   async function countOther() {
@@ -71,6 +83,7 @@
   async function backupNow() {
     job.dismiss()
     await job.run('Backing up', (ch) => api.startBackup(ch))
+    health.refresh()
   }
 
   function saveOffset() {
@@ -154,7 +167,44 @@
       <code>{s.backupDir ?? 'No backup folder chosen'}</code>
       <div class="spacer"></div>
       <button onclick={chooseBackup}>{s.backupDir ? 'Change…' : 'Choose…'}</button>
-      <button class="primary" disabled={!s.backupDir || job.running} onclick={backupNow}>Back up now</button>
+      <button class="primary" disabled={!s.backupDir || job.running || (backup !== null && !backup.available)} onclick={backupNow}>Back up now</button>
+    </div>
+    {#if s.backupDir && backup}
+      <p class="small">
+        {#if !backup.available}
+          <span class="muted">Backup folder not found. If it’s on an external drive, plug it in.</span>
+        {:else if backup.pendingFiles === 0}
+          <span class="ok">Up to date.</span>
+        {:else}
+          {backup.pendingClips > 0 ? plural(backup.pendingClips, 'new clip') : plural(backup.pendingFiles, 'changed file')}
+          to back up ({bytes(backup.pendingBytes)}).
+        {/if}
+        <span class="muted">Last backup: {backup.lastBackup ? `${shortDate(backup.lastBackup)} (${ago(backup.lastBackup)})` : 'never'}.</span>
+      </p>
+      {#if backup.available && backup.sameDrive}
+        <p class="warn small">This folder is on the same drive as your videos, so it won’t help if that drive fails. Choose a folder on an external drive.</p>
+      {/if}
+    {/if}
+  </section>
+
+  <section class="card">
+    <h3>Check library</h3>
+    <p class="muted small">
+      Re-reads every original and compares it with the fingerprint taken when it was imported, to catch files that went missing or were quietly damaged.
+      A damaged file is replaced from the backup if the backup’s copy is good. If the backup drive is connected, it is checked the same way.
+    </p>
+    <div class="row">
+      <p class="small">
+        {#if lastCheck}
+          Last checked {shortDate(lastCheck.at)} ({ago(lastCheck.at)}):
+          {#if lastCheck.problems === 0}<span class="ok">all {lastCheck.clips} clips fine{lastCheck.repaired ? `, ${lastCheck.repaired} repaired` : ''}.</span>
+          {:else}<span class="warn">{plural(lastCheck.problems, 'problem')} found.</span>{/if}
+        {:else}
+          <span class="muted">Not checked yet.</span>
+        {/if}
+      </p>
+      <div class="spacer"></div>
+      <button class="primary" disabled={job.running} onclick={checkNow}>Check now</button>
     </div>
   </section>
 
@@ -164,6 +214,28 @@
       Convert <input type="number" min="1" max="16" value={s.workers} onchange={(e) => save({ workers: Math.max(1, +e.currentTarget.value || 1) })} /> clips at a time
     </label>
     <p class="muted small">Higher is faster on powerful computers; lower keeps the computer responsive.</p>
+  </section>
+
+  <section class="card">
+    <h3>Updates</h3>
+    <div class="row">
+      <p class="small">
+        Version {info.version}.
+        {#if !updates.supported}<span class="muted">Updates are checked in the installed app, not in development builds.</span>
+        {:else if updates.state === 'checking'}<span class="muted">Checking…</span>
+        {:else if updates.state === 'latest'}<span class="ok">This is the latest version.</span>
+        {:else if updates.state === 'error'}<span class="warn">Couldn’t check for updates. Are you online?</span>
+        {:else if updates.available}Version {updates.available.version} is ready.{/if}
+      </p>
+      <div class="spacer"></div>
+      {#if updates.available}
+        <button class="primary" disabled={job.running || updates.state === 'downloading'} onclick={() => updates.install()}>
+          {updates.state === 'downloading' ? `Downloading… ${Math.round(updates.fraction * 100)}%` : 'Install and restart'}
+        </button>
+      {:else}
+        <button disabled={!updates.supported || updates.state === 'checking'} onclick={() => updates.check()}>Check for updates</button>
+      {/if}
+    </div>
   </section>
 
   <p class="muted small">
@@ -182,5 +254,6 @@
   .path code { background: var(--bg); padding: 0.45rem 0.6rem; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
   input[type='number'] { width: 5rem; }
   .check { gap: 0.5rem; cursor: pointer; }
-  .saved { color: var(--ok); }
+  .saved, .ok { color: var(--ok); }
+  .warn { color: var(--amber); }
 </style>

@@ -43,6 +43,17 @@ export type CardSummary = {
   previouslyDeleted: number
 }
 
+export type BackupStatus = {
+  available: boolean
+  sameDrive: boolean
+  pendingClips: number
+  pendingFiles: number
+  pendingBytes: number
+  lastBackup: string | null
+}
+export type CheckRecord = { at: string; clips: number; problems: number; repaired: number }
+export type Health = { clips: number; backup: BackupStatus | null; lastCheck: CheckRecord | null }
+
 export type JobEvent =
   | { kind: 'stage'; name: string; total: number }
   | { kind: 'progress'; done: number; total: number; fraction: number; label: string }
@@ -65,6 +76,9 @@ export const api = {
   startJoin: (clipIds: number[], name: string, channel: Channel<JobMsg>) =>
     invoke<void>('start_join', { clipIds, name, channel }),
   startBackup: (channel: Channel<JobMsg>) => invoke<void>('start_backup', { channel }),
+  startCheck: (channel: Channel<JobMsg>) => invoke<void>('start_check', { channel }),
+  /** null while a task is running. */
+  health: () => invoke<Health | null>('health'),
   cancelJob: () => invoke<void>('cancel_job'),
   createGroup: (name: string, clipIds: number[]) => invoke<number>('create_group', { name, clipIds }),
   renameGroup: (id: number, name: string) => invoke<void>('rename_group', { id, name }),

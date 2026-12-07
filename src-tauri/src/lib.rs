@@ -3,7 +3,7 @@
 mod settings;
 
 use camcore::{
-    backup, convert, delete, detect, import, join,
+    backup, check, convert, delete, detect, import, join,
     ffmpeg::Tools,
     library::{Clip, Export, Group, Library},
     stamp::{self, StampStyle},
@@ -250,6 +250,75 @@ fn start_backup(app: State<App>, handle: AppHandle, channel: Channel<JobMsg>) ->
     })
 }
 
+#[tauri::command]
+fn start_check(app: State<App>, handle: AppHandle, channel: Channel<JobMsg>) -> CmdResult<()> {
+    let s = app.settings();
+    spawn_job(&handle, channel, move |report, cancel| {
+        let lib = Library::open(&s.library_dir)?;
+        let r = check::check(&lib, s.backup_dir.as_deref(), report, cancel)?;
+        let mut parts = vec![if r.problems() == 0 && r.repaired.is_empty() {
+            format!("All {} are fine.", plural(r.clips, "clip"))
+        } else {
+            format!("{} of {} are fine.", r.ok, plural(r.clips, "clip"))
+        }];
+        if !r.repaired.is_empty() {
+            parts.push(format!("Repaired {} from the backup.", plural(r.repaired.len(), "clip")));
+        }
+        if !r.damaged.is_empty() {
+            parts.push(format!("{} could not be repaired (details below).", plural(r.damaged.len(), "clip")));
+        }
+        match r.backup_checked {
+            Some(n) if r.backup_damaged.is_empty() && r.backup_repaired.is_empty() => {
+                parts.push(format!("The backup’s {} copies are fine too.", n))
+            }
+            Some(_) => {
+                if !r.backup_repaired.is_empty() {
+                    parts.push(format!("Fixed {} in the backup.", plural(r.backup_repaired.len(), "copy")));
+                }
+            }
+            None if s.backup_dir.is_some() => parts.push("The backup drive isn’t connected, so it wasn’t checked.".into()),
+            None => {}
+        }
+        if r.videos_missing > 0 {
+            parts.push(format!(
+                "{} stamped {} missing; use “Add stamps” to make them again.",
+                r.videos_missing,
+                if r.videos_missing == 1 { "video was" } else { "videos were" }
+            ));
+        }
+        Ok(parts.join(" "))
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Health {
+    clips: usize,
+    backup: Option<backup::BackupStatus>,
+    last_check: Option<check::CheckRecord>,
+}
+
+/// Backup drive and library-check state, polled by the UI. Skipped (None)
+/// while a task runs, so polling never competes with it for the disk.
+#[tauri::command]
+async fn health(app: State<'_, App>) -> CmdResult<Option<Health>> {
+    if app.job.lock().unwrap().is_some() {
+        return Ok(None);
+    }
+    let s = app.settings();
+    tauri::async_runtime::spawn_blocking(move || -> camcore::Result<Option<Health>> {
+        let lib = Library::open(&s.library_dir)?;
+        Ok(Some(Health {
+            clips: lib.clips()?.len(),
+            backup: s.backup_dir.as_deref().map(|d| backup::status(&lib, d)).transpose()?,
+            last_check: check::last_check(&lib),
+        }))
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
 // ---- groups --------------------------------------------------------------
 
 #[tauri::command]
@@ -330,7 +399,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             let paths = app.path();
             let settings_path = paths.app_config_dir()?.join("settings.json");
             let settings = Settings::load(&settings_path);
@@ -358,6 +430,8 @@ pub fn run() {
             start_convert,
             start_join,
             start_backup,
+            start_check,
+            health,
             cancel_job,
             create_group,
             rename_group,

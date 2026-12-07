@@ -1,6 +1,10 @@
 # Builds installers for Windows, macOS (Apple Silicon + Intel) and Linux and
-# attaches them to a draft GitHub release. Run it by pushing a tag like v0.1.0,
-# or by hand from the Actions tab.
+# attaches them to a draft GitHub release. Run it with tools/release.sh 0.2.0
+# (bumps the version and pushes a tag), or by hand from the Actions tab.
+#
+# Updates: each build is signed with the updater key (repository secret
+# TAURI_SIGNING_PRIVATE_KEY) and the release gets a latest.json. Installed
+# copies only see a release once you publish the draft.
 name: Release
 
 on:
@@ -54,11 +58,18 @@ jobs:
         shell: bash
         run: tools/fetch-ffmpeg.sh ${{ matrix.target }}
       - run: npm ci
+      - name: Point the updater at this repository
+        shell: bash
+        run: sed -i.bak "s#__REPO__#${{ github.repository }}#" src-tauri/tauri.bundle.conf.json
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: Camcorder v__VERSION__
           releaseDraft: true
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
           args: --target ${{ matrix.target }} --config src-tauri/tauri.bundle.conf.json

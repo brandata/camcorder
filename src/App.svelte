@@ -5,6 +5,9 @@
   import Home from './components/Home.svelte'
   import Library from './components/Library.svelte'
   import SettingsView from './components/Settings.svelte'
+  import Banner from './components/Banner.svelte'
+  import { health } from './lib/health.svelte'
+  import { updates } from './lib/updates.svelte'
 
   type View = 'home' | 'library' | 'settings'
   // VITE_START_VIEW lets development builds (and screenshots) open on any screen.
@@ -15,9 +18,17 @@
   onMount(async () => {
     try {
       info = await api.appInfo()
+      health.start()
+      setTimeout(() => updates.check(), 5000)
     } catch (e) {
       loadError = String(e)
     }
+  })
+
+  // A finished task (import, backup, check…) changes what the banner should say.
+  $effect(() => {
+    job.generation
+    health.refresh()
   })
 
   const nav: { id: View; label: string }[] = [
@@ -49,6 +60,7 @@
     {#if loadError}
       <div class="card"><h2>Something went wrong starting up</h2><p class="muted">{loadError}</p></div>
     {:else if info}
+      <Banner {info} goSettings={() => (view = 'settings')} />
       {#if view === 'home'}
         <Home {info} goLibrary={() => (view = 'library')} goSettings={() => (view = 'settings')} />
       {:else if view === 'library'}

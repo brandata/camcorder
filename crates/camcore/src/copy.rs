@@ -70,6 +70,22 @@ pub fn hash_file(path: &Path) -> Result<blake3::Hash> {
     Ok(hasher.finalize())
 }
 
+/// Like [`hash_file`], but can be stopped and reports bytes read (for big files).
+pub fn hash_file_progress(path: &Path, cancel: &Cancel, mut on_bytes: impl FnMut(u64)) -> Result<blake3::Hash> {
+    let mut input = File::open(path)?;
+    let mut hasher = blake3::Hasher::new();
+    let mut buf = vec![0u8; CHUNK];
+    loop {
+        cancel.check()?;
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            return Ok(hasher.finalize());
+        }
+        hasher.update(&buf[..n]);
+        on_bytes(n as u64);
+    }
+}
+
 pub fn part_path(p: &Path) -> PathBuf {
     let mut s = p.as_os_str().to_owned();
     s.push(".part");
