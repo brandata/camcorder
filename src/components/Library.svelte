@@ -6,6 +6,7 @@
   import JobPanel from './JobPanel.svelte'
   import NameDialog from './NameDialog.svelte'
   import Player, { clipItems } from './Player.svelte'
+  import RangeDialog from './RangeDialog.svelte'
 
   let { goHome }: { goHome: () => void } = $props()
 
@@ -17,6 +18,8 @@
   let selected = $state<Set<number>>(new Set())
   let editingGroup = $state<Group | null>(null)
   let dialog = $state<{ title: string; value: string; action: string; hint?: string; submit: (v: string) => void } | null>(null)
+  let rangeOpen = $state(false)
+  let suggestedName = $state('')
   let player = $state<{ items: { src: string; title: string; subtitle?: string }[]; start: number } | null>(null)
 
   async function load() {
@@ -65,6 +68,7 @@
   }
 
   function stopSelecting() {
+    suggestedName = ''
     selecting = false
     selected = new Set()
     editingGroup = null
@@ -76,21 +80,41 @@
       value: suggested,
       action: 'Join',
       hint: `${plural(ids.length, 'clip')}, in the order they were filmed. Saved in the “Joined” folder.`,
-      submit: async (name) => {
+      submit: (name) => {
         dialog = null
-        stopSelecting()
-        tab = 'joined'
-        job.dismiss()
-        await job.run('Joining', (ch) => api.startJoin(ids, name, ch))
+        runJoin(ids, name)
       },
     }
+  }
+
+  async function runJoin(ids: number[], name: string) {
+    stopSelecting()
+    tab = 'joined'
+    job.dismiss()
+    await job.run('Joining', (ch) => api.startJoin(ids, name, ch))
+  }
+
+  async function createRangeGroup(name: string, ids: number[]) {
+    rangeOpen = false
+    await api.createGroup(name, ids)
+    tab = 'groups'
+    load()
+  }
+
+  function adjustRange(ids: number[], name: string) {
+    rangeOpen = false
+    suggestedName = name
+    editingGroup = null
+    selected = new Set(ids)
+    selecting = true
+    tab = 'days'
   }
 
   function makeGroup() {
     const ids = [...selected]
     dialog = {
       title: 'Name this group',
-      value: '',
+      value: suggestedName,
       action: 'Create group',
       hint: 'For example “Banff trip 2009” or “Josie’s first birthday”.',
       submit: async (name) => {
@@ -151,7 +175,10 @@
         <button class:active={tab === 'groups'} onclick={() => (tab = 'groups')}>Groups{lib.groups.length ? ` (${lib.groups.length})` : ''}</button>
         <button class:active={tab === 'joined'} onclick={() => (tab = 'joined')}>Joined{lib.exports.length ? ` (${lib.exports.length})` : ''}</button>
       </div>
-      {#if tab === 'days' && !selecting}<button onclick={() => (selecting = true)}>Select clips</button>{/if}
+      {#if !selecting}
+        <button onclick={() => (rangeOpen = true)}>Group by dates…</button>
+        {#if tab === 'days'}<button onclick={() => (selecting = true)}>Select clips</button>{/if}
+      {/if}
     {/if}
   </header>
 
@@ -202,7 +229,8 @@
     {#if lib.groups.length === 0}
       <div class="card empty">
         <h3>No groups yet</h3>
-        <p class="muted">Groups collect clips from any days, like a trip or a birthday. Choose <b>By day</b> → <b>Select clips</b>, pick some, then <b>Make a group</b>.</p>
+        <p class="muted">Groups collect clips from any days, like a trip or a birthday. The quickest way is <b>Group by dates…</b>: pick the first and last day. To hand-pick clips, choose <b>By day</b> → <b>Select clips</b>, then <b>Make a group</b>.</p>
+        <div><button class="primary" onclick={() => (rangeOpen = true)}>Group by dates…</button></div>
       </div>
     {/if}
     {#each lib.groups as g (g.id)}
@@ -258,13 +286,27 @@
       <button class="primary" onclick={saveGroupClips}>Save group</button>
     {:else}
       <button disabled={selected.size === 0} onclick={makeGroup}>Make a group</button>
-      <button class="primary" disabled={selected.size === 0 || job.running} onclick={() => joinClips([...selected], 'My video')}>Join into one video</button>
+      <button class="primary" disabled={selected.size === 0 || job.running} onclick={() => joinClips([...selected], suggestedName || 'My video')}>Join into one video</button>
     {/if}
   </div>
 {/if}
 
 {#if dialog}
   <NameDialog title={dialog.title} value={dialog.value} action={dialog.action} hint={dialog.hint} onsubmit={dialog.submit} oncancel={() => (dialog = null)} />
+{/if}
+
+{#if rangeOpen}
+  <RangeDialog
+    {days}
+    busy={job.running}
+    oncreate={createRangeGroup}
+    onjoin={(name, ids) => {
+      rangeOpen = false
+      runJoin(ids, name)
+    }}
+    onadjust={adjustRange}
+    oncancel={() => (rangeOpen = false)}
+  />
 {/if}
 
 {#if player}

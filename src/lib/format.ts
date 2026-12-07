@@ -43,3 +43,18 @@ export function bytes(n: number): string {
 }
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** "Sat, Apr 11, 2026" — compact label for day pickers. */
+export function dayOption(key: string): string {
+  return parseLocal(key).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+/** "Apr 11, 2026", "Apr 11 – 14, 2026" or "Dec 30, 2025 – Jan 2, 2026". */
+export function rangeName(from: string, to: string): string {
+  const a = parseLocal(from)
+  const b = parseLocal(to)
+  if (from === to) return shortDate(from)
+  const md = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (a.getFullYear() === b.getFullYear()) return `${md(a)} – ${md(b)}, ${b.getFullYear()}`
+  return `${shortDate(from)} – ${shortDate(to)}`
+}
