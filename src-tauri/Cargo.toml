@@ -2,6 +2,7 @@
 name = "camcorder"
 version = "0.1.1"
 edition = "2024"
+license = "MIT"
 description = "Import, date-stamp and join home videos from tape-era camcorders"
 
 [lib]

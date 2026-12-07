@@ -115,3 +115,7 @@ builds signed installers into a draft release. See
   FFmpeg from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
   (Windows, Linux) and [Martin Riedl](https://ffmpeg.martin-riedl.de) (macOS);
   their source is available from those projects.
+
+## License
+
+MIT; see [LICENSE](LICENSE). The bundled fonts and FFmpeg keep their own licenses (above).

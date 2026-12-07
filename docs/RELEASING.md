@@ -24,8 +24,15 @@
 4. Publish the draft. From then on, installed copies offer the update the
    next time they start.
 
-Updates install from: the Windows setup `.exe`, the macOS app, and the Linux
-AppImage. The Linux `.deb`/`.rpm` don't update themselves.
+Point family to the Windows setup `.exe`, the macOS `.dmg` and, on Linux, the
+AppImage: those are what the update file (`latest.json`) is built around.
+
+**If a macOS job is cancelled** with "The job was not acquired by Runner",
+GitHub had no free Mac. Nothing is wrong with the build; re-run just that job:
+
+    gh run rerun <run id> --failed
+
+The other platforms' files stay in the draft, and the re-run adds the Mac ones.
 
 ## Signing (not done)
 
