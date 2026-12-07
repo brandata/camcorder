@@ -10,11 +10,22 @@ cd "$(dirname "$0")/.."
 [ -z "$(git status --porcelain)" ] || { echo "Commit or stash your changes first." >&2; exit 1; }
 git rev-parse "v$version" >/dev/null 2>&1 && { echo "Tag v$version already exists." >&2; exit 1; }
 
-sed -i.bak -E "0,/\"version\": \"[^\"]+\"/s//\"version\": \"$version\"/" package.json
-sed -i.bak -E "0,/^version = \"[^\"]+\"/s//version = \"$version\"/" src-tauri/Cargo.toml crates/camcore/Cargo.toml
-rm -f package.json.bak src-tauri/Cargo.toml.bak crates/camcore/Cargo.toml.bak
-npm install --package-lock-only --silent
-cargo update -w --offline 2>/dev/null || cargo update -w
+python3 - "$version" <<'PY'
+import json, re, sys
+v = sys.argv[1]
+def sub(path, pattern, repl, count):
+    s = open(path).read()
+    s, n = re.subn(pattern, repl, s, count=count, flags=re.M)
+    assert n == count, f"{path}: expected {count} version line(s), found {n}"
+    open(path, "w").write(s)
+sub("package.json", r'^(  "version": )"[^"]+"', rf'\g<1>"{v}"', 1)
+lock = json.load(open("package-lock.json"))
+lock["version"] = lock["packages"][""]["version"] = v
+open("package-lock.json", "w").write(json.dumps(lock, indent=2) + "\n")
+for toml in ("src-tauri/Cargo.toml", "crates/camcore/Cargo.toml"):
+    sub(toml, r'^version = "[^"]+"', f'version = "{v}"', 1)
+sub("Cargo.lock", r'^(name = "(?:camcorder|camcore)"\nversion = )"[^"]+"', rf'\g<1>"{v}"', 2)
+PY
 
 git commit -qam "Release v$version"
 git tag "v$version"
