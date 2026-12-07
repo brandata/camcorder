@@ -9,7 +9,10 @@ use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Mutex};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    mpsc, Mutex,
+};
 
 #[derive(Debug, Clone)]
 pub struct ConvertSettings {
@@ -205,6 +208,9 @@ pub fn convert_clips(
 
     let queue = Mutex::new(jobs);
     let fractions = Mutex::new(vec![0.0f64; total]);
+    // Several clips run at once, so progress names no single clip: just how many are done.
+    let finished_count = AtomicUsize::new(0);
+    let status = |n: usize| format!("{n} of {total} done");
     let (tx, rx) = mpsc::channel::<(Clip, PathBuf, Result<MediaInfo>)>();
     let workers = settings.workers.clamp(1, total);
     let mut result = ConvertResult::default();
@@ -213,19 +219,19 @@ pub fn convert_clips(
     std::thread::scope(|s| {
         for _ in 0..workers {
             let tx = tx.clone();
-            let (queue, fractions) = (&queue, &fractions);
+            let (queue, fractions, finished_count, status) = (&queue, &fractions, &finished_count, &status);
             s.spawn(move || loop {
                 let Some((idx, clip, input, out)) = queue.lock().unwrap().pop_front() else { break };
                 if cancel.is_cancelled() {
                     break;
                 }
-                let label = clip.recorded_at.format("%b %-d, %-I:%M:%S %p").to_string();
                 let r = convert_file(tools, fonts, &input, &out, clip.recorded_at, style, settings, cancel, |f| {
                     let mut fr = fractions.lock().unwrap();
                     fr[idx] = f;
                     let overall = fr.iter().sum::<f64>() / total as f64;
                     drop(fr);
-                    report(Event::Progress { done: idx, total, fraction: overall, label: label.clone() });
+                    let n = finished_count.load(Ordering::Relaxed);
+                    report(Event::Progress { done: n, total, fraction: overall, label: status(n) });
                 });
                 fractions.lock().unwrap()[idx] = 1.0;
                 if tx.send((clip, out, r)).is_err() {
@@ -236,6 +242,7 @@ pub fn convert_clips(
         drop(tx);
         for (clip, out, r) in rx {
             finished += 1;
+            finished_count.store(finished, Ordering::Relaxed);
             match r {
                 Ok(info) => {
                     let thumb_rel = format!("{META}/thumbs/{}.jpg", clip.id);
@@ -255,7 +262,7 @@ pub fn convert_clips(
                 }
             }
             let overall = fractions.lock().unwrap().iter().sum::<f64>() / total as f64;
-            report(Event::Progress { done: finished, total, fraction: overall, label: String::new() });
+            report(Event::Progress { done: finished, total, fraction: overall, label: status(finished) });
         }
     });
     cancel.check()?;

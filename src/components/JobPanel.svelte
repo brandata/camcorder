@@ -12,7 +12,7 @@
     </div>
     <div class="bar"><span style:width="{job.fraction * 100}%"></span></div>
     <div class="row">
-      <p class="muted">{job.label || 'Starting…'}</p>
+      <p class="muted">{job.label || 'Starting…'}{#if job.eta} · {job.eta}{/if}</p>
       <div class="spacer"></div>
       <button onclick={() => job.cancel()}>Stop</button>
     </div>
