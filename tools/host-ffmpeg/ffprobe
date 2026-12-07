@@ -1,0 +1,3 @@
+#!/bin/sh
+# Dev only: run the host's ffprobe from inside the Distrobox.
+exec distrobox-host-exec ffprobe "$@" 

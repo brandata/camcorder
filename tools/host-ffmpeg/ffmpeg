@@ -1,0 +1,3 @@
+#!/bin/sh
+# Dev only: run the host's ffmpeg from inside the Distrobox.
+exec distrobox-host-exec ffmpeg "$@" 
