@@ -10,7 +10,7 @@ export type Settings = {
   workers: number
 }
 
-export type StampStyle = { id: string; name: string; description: string }
+export type StampStyle = { id: string; key: string; name: string; description: string }
 
 export type AppInfo = { settings: Settings; styles: StampStyle[]; ffmpegOk: boolean; version: string }
 

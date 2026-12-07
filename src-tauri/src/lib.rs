@@ -172,7 +172,7 @@ fn convert_pending(
 ) -> camcore::Result<convert::ConvertResult> {
     let tools = tools.ok_or(camcore::Error::FfmpegMissing)?;
     let style = stamp::find(&app_settings.stamp_style);
-    let todo = lib.clips_to_convert(&style.id, restamp)?;
+    let todo = lib.clips_to_convert(&style.key, restamp)?;
     let settings = convert::ConvertSettings { workers: app_settings.workers.max(1), ..Default::default() };
     convert::convert_clips(lib, tools, fonts, todo, &style, &settings, report, cancel)
 }

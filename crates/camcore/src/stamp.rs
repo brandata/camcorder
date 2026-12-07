@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct StampStyle {
     pub id: String,
+    /// `id` plus a fingerprint of everything else: changes whenever the look
+    /// changes, so videos made with an older version can be offered a re-stamp.
+    #[serde(default)]
+    pub key: String,
     pub name: String,
     pub description: String,
     /// File name inside the app's fonts folder.
@@ -45,10 +49,28 @@ pub enum Corner {
 pub const DEFAULT_STYLE: &str = "camcorder";
 
 pub fn presets() -> Vec<StampStyle> {
+    let mut all = builtin();
+    for s in &mut all {
+        s.key = s.compute_key();
+    }
+    all
+}
+
+impl StampStyle {
+    fn compute_key(&self) -> String {
+        let mut bare = self.clone();
+        bare.key.clear();
+        let hash = blake3::hash(&serde_json::to_vec(&bare).unwrap_or_default());
+        format!("{}-{}", self.id, &hash.to_hex()[..8])
+    }
+}
+
+fn builtin() -> Vec<StampStyle> {
     let vt323 = "VT323-Regular.ttf".to_string();
     vec![
         StampStyle {
             id: "camcorder".into(),
+            key: String::new(),
             name: "Camcorder".into(),
             description: "White blocky text with a ticking clock, like a 90s camcorder.".into(),
             font: vt323.clone(),
@@ -58,36 +80,39 @@ pub fn presets() -> Vec<StampStyle> {
             ],
             color: "white".into(),
             size: 0.075,
-            corner: Corner::BottomRight,
+            corner: Corner::BottomLeft,
             shadow: true,
             glow: None,
         },
         StampStyle {
             id: "camcorder-date".into(),
+            key: String::new(),
             name: "Camcorder, date only".into(),
             description: "The camcorder look without the clock.".into(),
             font: vt323,
             lines: vec![StampLine::Date { format: "%b. %-d %Y".into(), uppercase: true }],
             color: "white".into(),
             size: 0.075,
-            corner: Corner::BottomRight,
+            corner: Corner::BottomLeft,
             shadow: true,
             glow: None,
         },
         StampStyle {
             id: "film".into(),
+            key: String::new(),
             name: "Film camera".into(),
             description: "Orange seven-segment date, like a 35mm date-back.".into(),
             font: "DSEG7Classic-Bold.ttf".into(),
             lines: vec![StampLine::Date { format: "%y %-m %-d".into(), uppercase: false }],
             color: "#ff8a1f".into(),
             size: 0.05,
-            corner: Corner::BottomRight,
+            corner: Corner::BottomLeft,
             shadow: false,
             glow: Some("#ff4d00@0.45".into()),
         },
         StampStyle {
             id: "none".into(),
+            key: String::new(),
             name: "No stamp".into(),
             description: "Clean picture, no date or time.".into(),
             font: String::new(),
@@ -128,8 +153,8 @@ pub fn render(style: &StampStyle, recorded_at: NaiveDateTime, height: u32) -> Re
     let fs = (height as f64 * style.size).round().max(8.0);
     let line_h = (fs * 1.05).round();
     let x = match style.corner {
-        Corner::BottomRight => "w-tw-w*0.07",
-        Corner::BottomLeft => "w*0.07",
+        Corner::BottomRight => "w-tw-w*0.04",
+        Corner::BottomLeft => "w*0.04",
     };
     let n = style.lines.len();
     for (i, line) in style.lines.iter().enumerate() {
@@ -150,7 +175,7 @@ pub fn render(style: &StampStyle, recorded_at: NaiveDateTime, height: u32) -> Re
         let from_bottom = (n - i) as f64 * line_h;
         let mut f = format!(
             "drawtext=fontfile={font}:textfile={file}:expansion={expansion}:fontsize={fs}:\
-             fontcolor={color}:x={x}:y=h-h*0.08-{from_bottom}",
+             fontcolor={color}:x={x}:y=h-h*0.05-{from_bottom}",
             font = style.font,
             color = style.color,
         );
@@ -179,6 +204,16 @@ mod tests {
         assert_eq!(r.files[1].1, "APR. 1 2026");
         assert!(r.files[0].1.starts_with("%{pts:gmtime:"));
         assert!(r.files[0].1.ends_with(":%I\\:%M\\:%S %p}"));
+    }
+
+    #[test]
+    fn keys_track_the_look() {
+        let a = find("camcorder");
+        assert!(a.key.starts_with("camcorder-"));
+        let mut b = a.clone();
+        b.corner = Corner::BottomRight;
+        assert_ne!(a.key, b.compute_key());
+        assert_eq!(a.key, a.compute_key());
     }
 
     #[test]

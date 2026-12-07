@@ -188,12 +188,13 @@ impl Library {
         Ok(all)
     }
 
-    /// Clips with no video yet, or (if `restamp`) whose video uses a different style.
-    pub fn clips_to_convert(&self, style: &str, restamp: bool) -> Result<Vec<Clip>> {
+    /// Clips with no video yet, or (if `restamp`) whose video was made with a
+    /// different style or an older version of it (`style_key`).
+    pub fn clips_to_convert(&self, style_key: &str, restamp: bool) -> Result<Vec<Clip>> {
         if restamp {
             self.query_clips(
                 "SELECT * FROM clips WHERE video IS NULL OR stamp IS NOT ?1 ORDER BY recorded_at",
-                [style],
+                [style_key],
             )
         } else {
             self.query_clips("SELECT * FROM clips WHERE video IS NULL ORDER BY recorded_at", [])

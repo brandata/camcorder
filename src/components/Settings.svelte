@@ -35,7 +35,8 @@
   async function countOther() {
     try {
       const lib = await api.library()
-      stampedOther = lib.clips.filter((c) => c.video && c.stamp !== info.settings.stampStyle).length
+      const key = info.styles.find((st) => st.id === info.settings.stampStyle)?.key
+      stampedOther = lib.clips.filter((c) => c.video && c.stamp !== key).length
     } catch {
       stampedOther = 0
     }
@@ -116,7 +117,7 @@
     </div>
     {#if stampedOther > 0}
       <div class="row">
-        <p class="small">{plural(stampedOther, 'video')} in your library use a different style.</p>
+        <p class="small">{plural(stampedOther, 'video')} in your library use a different or older stamp.</p>
         <button onclick={restamp} disabled={job.running}>Re-stamp them in this style</button>
       </div>
     {/if}

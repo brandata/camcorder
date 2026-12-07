@@ -32,7 +32,7 @@ fn main() -> camcore::Result<()> {
 
     let style = stamp::find("camcorder");
     let t = std::time::Instant::now();
-    let todo = lib.clips_to_convert(&style.id, false)?;
+    let todo = lib.clips_to_convert(&style.key, false)?;
     let r = convert::convert_clips(&lib, &tools, &fonts, todo, &style, &Default::default(), &report, &cancel)?;
     println!("converted {} failed {:?} in {:.0?}", r.converted, r.failed, t.elapsed());
 

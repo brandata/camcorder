@@ -243,7 +243,7 @@ pub fn convert_clips(
                         .thumbnail(&out, &lib.abs(&thumb_rel), (info.duration / 3.0).min(1.5))
                         .ok()
                         .map(|_| thumb_rel);
-                    if let Err(e) = lib.set_video(clip.id, &lib.rel(&out), thumb.as_deref(), &style.id) {
+                    if let Err(e) = lib.set_video(clip.id, &lib.rel(&out), thumb.as_deref(), &style.key) {
                         report(Event::Warning { message: format!("saving {}: {e}", clip.source_name) });
                     }
                     result.converted += 1;
