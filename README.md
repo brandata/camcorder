@@ -36,7 +36,7 @@ Runs on Windows, macOS and Linux. **To install it, see
 | Camera | Files | Status |
 |---|---|---|
 | Panasonic standard-definition camcorders (SD card or hard drive) | `SD_VIDEO/…/MOV001.MOD` + `.MOI` | Tested |
-| JVC Everio standard definition | `.MOD` + `.MOI` | Same layout; not yet tested |
+| JVC Everio standard definition | `.MOD` + `.MOI` | Same layout; not yet tested. Widescreen (16:9) clips will likely come out squashed until a sample confirms how JVC marks them |
 | JVC Everio HD | `.TOD` + `.TOI` | Recognised; not yet tested |
 
 Got a camera that doesn't show up? A sample clip (with its sidecar file) is

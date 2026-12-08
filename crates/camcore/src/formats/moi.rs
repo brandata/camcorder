@@ -13,7 +13,14 @@
 //! | 0x0B   | 1    | minute                                        |
 //! | 0x0C   | 2    | milliseconds into the minute (0–59999)        |
 //! | 0x0E   | 4    | clip duration in milliseconds                 |
-//! | 0x80   | 1    | high nibble: 4 = 4:3, 5 = 16:9                |
+//! | 0x80   | 1    | video format byte (see `format_byte`)         |
+//!
+//! Byte 0x80: ExifTool and Wikipedia read the low nibble as the aspect ratio
+//! (0/1 = 4:3, 4/5 = 16:9) and the high nibble as NTSC (4) / PAL (5). That
+//! doesn't hold for Panasonic: the sample clips hold 0x44 and are plainly 4:3
+//! (as their MPEG-2 stream says). JVC widescreen clips are known to be flagged
+//! 4:3 in the stream, with the truth only in the MOI. Until a JVC sample shows
+//! how to tell them apart, the byte is kept raw and nothing relies on it.
 //!
 //! The camera's clock is local wall time with no time zone.
 
@@ -23,8 +30,8 @@ use chrono::{NaiveDate, NaiveDateTime};
 pub struct MoiInfo {
     pub recorded_at: NaiveDateTime,
     pub duration_ms: u32,
-    /// `Some(true)` for 16:9, `Some(false)` for 4:3, `None` if unknown.
-    pub widescreen: Option<bool>,
+    /// Raw byte 0x80 (aspect / TV system); meaning differs by maker, see above.
+    pub format_byte: Option<u8>,
 }
 
 pub fn parse(bytes: &[u8]) -> Option<MoiInfo> {
@@ -46,12 +53,8 @@ pub fn parse(bytes: &[u8]) -> Option<MoiInfo> {
         ms_in_minute / 1000,
         ms_in_minute % 1000,
     )?;
-    let widescreen = bytes.get(0x80).and_then(|b| match b >> 4 {
-        4 => Some(false),
-        5 => Some(true),
-        _ => None,
-    });
-    Some(MoiInfo { recorded_at, duration_ms, widescreen })
+    let format_byte = bytes.get(0x80).copied();
+    Some(MoiInfo { recorded_at, duration_ms, format_byte })
 }
 
 #[cfg(test)]
@@ -75,7 +78,7 @@ mod tests {
         let info = parse(&b).unwrap();
         assert_eq!(info.recorded_at.to_string(), "2026-04-11 11:45:53");
         assert_eq!(info.duration_ms, 3003);
-        assert_eq!(info.widescreen, Some(false));
+        assert_eq!(info.format_byte, Some(0x44));
     }
 
     #[test]
