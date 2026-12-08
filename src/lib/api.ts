@@ -52,7 +52,7 @@ export type BackupStatus = {
   lastBackup: string | null
 }
 export type CheckRecord = { at: string; clips: number; problems: number; repaired: number }
-export type Health = { clips: number; backup: BackupStatus | null; lastCheck: CheckRecord | null }
+export type Health = { clips: number; outdated: number; backup: BackupStatus | null; lastCheck: CheckRecord | null }
 
 export type JobEvent =
   | { kind: 'stage'; name: string; total: number }

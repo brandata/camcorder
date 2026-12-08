@@ -35,6 +35,13 @@
     }
     const h = health.data
     if (!h || h.clips === 0 || job.running) return null
+    if (h.outdated > 0) {
+      return {
+        id: 'restamp',
+        text: `${plural(h.outdated, 'video')} ${h.outdated === 1 ? 'was' : 'were'} made with an older version or a different style (for example before widescreen was fixed). Your originals are untouched.`,
+        action: { label: 'Re-stamp now', run: restamp },
+      }
+    }
     const b = h.backup
     if (!info.settings.backupDir) {
       return {
@@ -78,6 +85,12 @@
   async function backupNow() {
     job.dismiss()
     await job.run('Backing up', (ch) => api.startBackup(ch))
+    health.refresh()
+  }
+
+  async function restamp() {
+    job.dismiss()
+    await job.run('Re-stamping', (ch) => api.startConvert(true, ch))
     health.refresh()
   }
 

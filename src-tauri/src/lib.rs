@@ -136,7 +136,19 @@ fn spawn_job(
     let handle = handle.clone();
     std::thread::spawn(move || {
         let ch = channel.clone();
+        // Hashing and copying report every megabyte: thousands of events a
+        // second, more than the window can draw, so the bar would trail far
+        // behind. Pass progress on at most ~10 times a second.
+        let last = Mutex::new(None::<std::time::Instant>);
         let report = move |e: Event| {
+            if matches!(e, Event::Progress { .. }) {
+                let mut last = last.lock().unwrap();
+                let now = std::time::Instant::now();
+                if last.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(100)) {
+                    return;
+                }
+                *last = Some(now);
+            }
             let _ = ch.send(JobMsg::Event { event: e });
         };
         let msg = match work(&report, &cancel) {
@@ -294,6 +306,8 @@ fn start_check(app: State<App>, handle: AppHandle, channel: Channel<JobMsg>) -> 
 #[serde(rename_all = "camelCase")]
 struct Health {
     clips: usize,
+    /// Stamped videos made with another style or an older version of this one.
+    outdated: usize,
     backup: Option<backup::BackupStatus>,
     last_check: Option<check::CheckRecord>,
 }
@@ -308,8 +322,10 @@ async fn health(app: State<'_, App>) -> CmdResult<Option<Health>> {
     let s = app.settings();
     tauri::async_runtime::spawn_blocking(move || -> camcore::Result<Option<Health>> {
         let lib = Library::open(&s.library_dir)?;
+        let key = stamp::find(&s.stamp_style).key;
         Ok(Some(Health {
             clips: lib.clips()?.len(),
+            outdated: lib.clips()?.iter().filter(|c| c.video.is_some() && c.stamp.as_deref() != Some(key.as_str())).count(),
             backup: s.backup_dir.as_deref().map(|d| backup::status(&lib, d)).transpose()?,
             last_check: check::last_check(&lib),
         }))
