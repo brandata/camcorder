@@ -365,11 +365,11 @@ async fn preview_style(app: State<'_, App>, style_id: String) -> CmdResult<Optio
     let Some(clip) = lib.clips().map_err(err)?.into_iter().last() else { return Ok(None) };
     let input = lib.abs(&clip.original);
     let (tools, fonts) = (app.tools()?, app.fonts.clone());
-    let out = app.cache.join(format!("preview-{}-{style_id}.jpg", clip.id));
+    let style = stamp::find(&style_id);
+    let out = app.cache.join(format!("preview-{}-{}.jpg", clip.id, style.key));
     if out.is_file() {
         return Ok(Some(out));
     }
-    let style = stamp::find(&style_id);
     let o = out.clone();
     tauri::async_runtime::spawn_blocking(move || {
         convert::preview_frame(&tools, &fonts, &input, clip.recorded_at, &style, &o)

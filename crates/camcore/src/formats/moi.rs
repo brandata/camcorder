@@ -13,14 +13,13 @@
 //! | 0x0B   | 1    | minute                                        |
 //! | 0x0C   | 2    | milliseconds into the minute (0–59999)        |
 //! | 0x0E   | 4    | clip duration in milliseconds                 |
-//! | 0x80   | 1    | video format byte (see `format_byte`)         |
+//! | 0x80   | 1    | low nibble: 0/1 = 4:3, 4/5 = 16:9; high: 4 NTSC, 5 PAL |
 //!
-//! Byte 0x80: ExifTool and Wikipedia read the low nibble as the aspect ratio
-//! (0/1 = 4:3, 4/5 = 16:9) and the high nibble as NTSC (4) / PAL (5). That
-//! doesn't hold for Panasonic: the sample clips hold 0x44 and are plainly 4:3
-//! (as their MPEG-2 stream says). JVC widescreen clips are known to be flagged
-//! 4:3 in the stream, with the truth only in the MOI. Until a JVC sample shows
-//! how to tell them apart, the byte is kept raw and nothing relies on it.
+//! Byte 0x80 is the reliable shape. Panasonic (and, by many reports, JVC)
+//! cameras set to 16:9 record anamorphic video whose MPEG-2 stream still says
+//! 4:3; only the MOI knows. Confirmed on a Panasonic set to 16:9: every clip
+//! holds 0x44 and looks right only when shown at 16:9. Same reading as
+//! ExifTool's MOI module.
 //!
 //! The camera's clock is local wall time with no time zone.
 
@@ -30,8 +29,27 @@ use chrono::{NaiveDate, NaiveDateTime};
 pub struct MoiInfo {
     pub recorded_at: NaiveDateTime,
     pub duration_ms: u32,
-    /// Raw byte 0x80 (aspect / TV system); meaning differs by maker, see above.
+    /// Raw byte 0x80 (aspect / TV system), see above.
     pub format_byte: Option<u8>,
+}
+
+impl MoiInfo {
+    /// Display aspect ratio the camera recorded, if the MOI says.
+    pub fn display_aspect(&self) -> Option<f64> {
+        match self.format_byte? & 0x0f {
+            0 | 1 => Some(4.0 / 3.0),
+            4 | 5 => Some(16.0 / 9.0),
+            _ => None,
+        }
+    }
+}
+
+/// Aspect ratio from the `.MOI`/`.TOI` beside a `.MOD`/`.TOD` (same name), if any.
+pub fn sidecar_aspect(video: &std::path::Path) -> Option<f64> {
+    ["MOI", "moi", "TOI", "toi"].iter().find_map(|ext| {
+        let bytes = std::fs::read(video.with_extension(ext)).ok()?;
+        parse(&bytes)?.display_aspect()
+    })
 }
 
 pub fn parse(bytes: &[u8]) -> Option<MoiInfo> {
@@ -79,6 +97,7 @@ mod tests {
         assert_eq!(info.recorded_at.to_string(), "2026-04-11 11:45:53");
         assert_eq!(info.duration_ms, 3003);
         assert_eq!(info.format_byte, Some(0x44));
+        assert_eq!(info.display_aspect(), Some(16.0 / 9.0));
     }
 
     #[test]

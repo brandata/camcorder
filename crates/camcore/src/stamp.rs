@@ -48,6 +48,10 @@ pub enum Corner {
 
 pub const DEFAULT_STYLE: &str = "camcorder";
 
+/// Bump when converted videos change for every style (e.g. their shape), so
+/// existing videos are offered a re-stamp. 2: 16:9 from the MOI sidecar.
+const CONVERT_VERSION: u32 = 2;
+
 pub fn presets() -> Vec<StampStyle> {
     let mut all = builtin();
     for s in &mut all {
@@ -60,7 +64,10 @@ impl StampStyle {
     fn compute_key(&self) -> String {
         let mut bare = self.clone();
         bare.key.clear();
-        let hash = blake3::hash(&serde_json::to_vec(&bare).unwrap_or_default());
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(&serde_json::to_vec(&bare).unwrap_or_default());
+        hasher.update(&CONVERT_VERSION.to_le_bytes());
+        let hash = hasher.finalize();
         format!("{}-{}", self.id, &hash.to_hex()[..8])
     }
 }

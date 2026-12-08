@@ -93,7 +93,7 @@ pub fn convert_file(
     cancel: &Cancel,
     on_fraction: impl FnMut(f64),
 ) -> Result<MediaInfo> {
-    let info = tools.probe(input)?;
+    let info = probe_clip(tools, input)?;
     if info.width == 0 {
         return Err(Error::Other(format!("{} has no video", input.display())));
     }
@@ -118,6 +118,16 @@ pub fn convert_file(
     Ok(info)
 }
 
+/// Probe a camera file, trusting its `.MOI` sidecar over the stream for the
+/// picture's shape (16:9 clips are often flagged 4:3 in the stream).
+pub fn probe_clip(tools: &Tools, input: &Path) -> Result<MediaInfo> {
+    let mut info = tools.probe(input)?;
+    if let Some(aspect) = crate::formats::moi::sidecar_aspect(input) {
+        info.display_aspect = aspect;
+    }
+    Ok(info)
+}
+
 /// Render a single frame with `style` — for the style picker preview.
 pub fn preview_frame(
     tools: &Tools,
@@ -127,7 +137,7 @@ pub fn preview_frame(
     style: &StampStyle,
     out_jpg: &Path,
 ) -> Result<()> {
-    let info = tools.probe(input)?;
+    let info = probe_clip(tools, input)?;
     let work = prepare_workdir(fonts, style)?;
     let (w, h) = info.output_size();
     let mut chain = vec![];

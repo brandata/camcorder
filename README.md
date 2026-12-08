@@ -15,7 +15,9 @@ Runs on Windows, macOS and Linux. **To install it, see
   before it's kept. Clips already imported, or deleted on purpose, are skipped.
 - **Date stamp:** deinterlaces the footage, fixes the pixel shape, and draws a
   retro date (and optionally a ticking clock) in the bottom-left corner. The
-  time comes from the camera's own clock data, not from file dates. Choose
+  time comes from the camera's own clock data, not from file dates. Clips
+  shot in 16:9 come out widescreen even though the video stream says 4:3
+  (the camera's `.MOI` file has the real shape). Choose
   between a few styles; changing style offers to re-stamp the library.
 - **Browse:** clips by day or on a year-at-a-glance calendar, with a player.
 - **Groups and joining:** group days or date ranges (a trip, a holiday) and
@@ -36,7 +38,7 @@ Runs on Windows, macOS and Linux. **To install it, see
 | Camera | Files | Status |
 |---|---|---|
 | Panasonic standard-definition camcorders (SD card or hard drive) | `SD_VIDEO/…/MOV001.MOD` + `.MOI` | Tested |
-| JVC Everio standard definition | `.MOD` + `.MOI` | Same layout; not yet tested. Widescreen (16:9) clips will likely come out squashed until a sample confirms how JVC marks them |
+| JVC Everio standard definition | `.MOD` + `.MOI` | Same layout; not yet tested |
 | JVC Everio HD | `.TOD` + `.TOI` | Recognised; not yet tested |
 
 Got a camera that doesn't show up? A sample clip (with its sidecar file) is
